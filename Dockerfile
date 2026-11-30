@@ -145,6 +145,18 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/Infisical/cli/releases/downl
   f=cli_${INFISICAL_VERSION}_linux_amd64.tar.gz; fetch $u/$f $f; fetch $u/checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 infisical /out/infisical
 
+FROM dl AS aws-sso
+# renovate: datasource=github-releases depName=synfinatic/aws-sso-cli
+ARG AWS_SSO_VERSION=2.4.1
+# A bare binary, no checksums file: verified like herdr, on the asset digest.
+RUN --mount=type=secret,id=github_token,required=false . /usr/local/lib/fetch.sh; \
+  f=aws-sso-${AWS_SSO_VERSION}-linux-amd64; auth=; \
+  if [ -s /run/secrets/github_token ]; then auth="Authorization: Bearer $(cat /run/secrets/github_token)"; fi; \
+  curl -fsSL --retry 3 ${auth:+-H "$auth"} https://api.github.com/repos/synfinatic/aws-sso-cli/releases/tags/v${AWS_SSO_VERSION} -o rel.json; \
+  sum=$(jq -r --arg n $f '.assets[] | select(.name == $n) | .digest | ltrimstr("sha256:")' rel.json); \
+  fetch https://github.com/synfinatic/aws-sso-cli/releases/download/v${AWS_SSO_VERSION}/$f $f; \
+  verify "$sum" $f; install -D -m 0755 $f /out/aws-sso
+
 FROM dl AS tofu
 # Matches the laptop: a newer binary rewrites state irreversibly. No automerge.
 # renovate: datasource=github-releases depName=opentofu/opentofu
@@ -261,6 +273,7 @@ COPY --from=opencode /out/ /usr/local/bin/
 COPY --from=gh /out/ /usr/local/bin/
 COPY --from=glab /out/ /usr/local/bin/
 COPY --from=infisical /out/ /usr/local/bin/
+COPY --from=aws-sso /out/ /usr/local/bin/
 COPY --from=tofu /out/ /usr/local/bin/
 COPY --from=terraform /out/ /usr/local/bin/
 COPY --from=kubectl /out/ /usr/local/bin/
