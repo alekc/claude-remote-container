@@ -17,7 +17,8 @@ as a single Kubernetes pod with a persistent home volume.
   `terraform`, `ansible-core`, `ansible-lint`.
 - Language runtimes through [mise](https://mise.jdx.dev): `go`, `node`, `python`.
 - General tooling: `gh`, `glab`, `infisical`, `rclone`, `trivy`, `yq`, `uv`,
-  `pre-commit`, `herdr`, `herdr-core` (`hc`), Homebrew.
+  `pre-commit`, `herdr`, `herdr-core` (`hc`), `aws-sso`
+  ([aws-sso-cli](https://github.com/synfinatic/aws-sso-cli)), Homebrew.
 - [OpenCode](https://opencode.ai) (`opencode`, V2 line) beside Claude Code, with
   its self-update off: the image pins the version.
 - [oh-my-pi](https://github.com/can1357/oh-my-pi) (`omp`) on [Bun](https://bun.sh),
