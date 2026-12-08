@@ -117,21 +117,58 @@ jobs:
           sudo chown 0:0 "$d/hk/ssh_host_ed25519_key"
           sudo chmod 0400 "$d/hk/ssh_host_ed25519_key"
           # A fresh volume below the home mounts root-owned, like a new PVC.
+          # Run with the Kubernetes pod's capability drop/add set and no-new-privileges.
           docker run -d --name sshd -p 2222:2222 -e USER=ci "${mounts[@]}" \
+            --cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_OVERRIDE \
+            --cap-add=FOWNER --cap-add=SETUID --cap-add=SETGID \
+            --cap-add=SYS_CHROOT --cap-add=AUDIT_WRITE \
+            --security-opt=no-new-privileges \
             -e KUBERNETES_SERVICE_HOST=10.96.0.1 -e KUBERNETES_SERVICE_PORT=443 \
             -v ci-project:/home/ci/dev/project claude-remote:ci
-          trap 'docker logs sshd; docker rm -f sshd >/dev/null' EXIT
+          tunnel_pid=
+          trap '[ -n "$tunnel_pid" ] && kill "$tunnel_pid" 2>/dev/null || true; docker exec sshd cat /tmp/t3.log 2>/dev/null || true; docker logs sshd; docker rm -f sshd >/dev/null' EXIT
           for _ in $(seq 30); do
             ssh-keyscan -p 2222 127.0.0.1 >/dev/null 2>&1 && break
             sleep 1
           done
-          ssh -i "$d/client" -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=no \
-            -o UserKnownHostsFile=/dev/null ci@127.0.0.1 \
+          ssh_opts=(-i "$d/client" -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=no
+            -o UserKnownHostsFile=/dev/null)
+          ssh "${ssh_opts[@]}" ci@127.0.0.1 \
             'test "$(id -un)" = ci && test -s ~/.config/ccstatusline/settings.json &&
+            test "$(readlink ~/.t3/runtime)" = /var/cache/claude-remote/t3/runtime &&
             helm plugin list | grep -q ^diff && command -v node | grep -q /mise/shims/ &&
+            t3 --version && lsof -v >/dev/null 2>&1 &&
             test "$XDG_CACHE_HOME" = /var/cache/claude-remote && brew --version &&
             test "$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT" = 10.96.0.1:443 &&
             touch ~/dev/project/written'
+
+          # Forwarding policy: loopback TCP allowed, non-loopback and remote (-R) refused.
+          banner=$(timeout 10 ssh "${ssh_opts[@]}" -W 127.0.0.1:2222 ci@127.0.0.1 </dev/null 2>/dev/null | dd bs=4 count=1 2>/dev/null || true)
+          test "$banner" = "SSH-"
+          if out=$(timeout 10 ssh "${ssh_opts[@]}" -W 192.0.2.1:80 ci@127.0.0.1 </dev/null 2>&1); then
+            echo "::error::non-loopback forwarding unexpectedly succeeded"; exit 1
+          fi
+          grep -qi 'administratively prohibited' <<<"$out" || { echo "$out"; exit 1; }
+          if timeout 10 ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -N -R 0:127.0.0.1:2222 ci@127.0.0.1 2>/dev/null; then
+            echo "::error::remote forwarding unexpectedly succeeded"; exit 1
+          fi
+
+          # End-to-end T3 Code over SSH: start t3 serve through the login shell,
+          # tunnel loopback port 3773 with -L, and verify HTTP 200 and auth.
+          ssh "${ssh_opts[@]}" ci@127.0.0.1 \
+            'nohup env T3CODE_NO_BROWSER=1 T3CODE_TELEMETRY_ENABLED=false t3 serve --host 127.0.0.1 --port 3773 --no-browser >/tmp/t3.log 2>&1 </dev/null &'
+          ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -n -N -L 13773:127.0.0.1:3773 ci@127.0.0.1 &
+          tunnel_pid=$!
+          ready=0
+          for _ in $(seq 60); do
+            if [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:13773/ || true)" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1 || { echo "::error::t3 serve did not answer HTTP 200 through SSH tunnel"; exit 1; }
+          ssh "${ssh_opts[@]}" ci@127.0.0.1 'T3CODE_TELEMETRY_ENABLED=false t3 auth session issue --token-only >/dev/null'
 
       # Fork PRs get a read-only token, so only same-repo refs publish, and a
       # manual run on a branch has no tag to push.

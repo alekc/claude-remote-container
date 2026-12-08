@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Agent host for remote Claude Code sessions driven through `herdr --remote`
-# or the Herdr desktop app (`hc machine add`).
+# Agent host for remote Claude Code sessions driven through `herdr --remote`,
+# the Herdr desktop app (`hc machine add`), or T3 Code over SSH.
 # One download stage per tool, so a version bump rebuilds only its own layer.
 
 # Downloads run natively: every asset is named amd64 explicitly, and tar needs
@@ -108,6 +108,17 @@ RUN . /usr/local/lib/fetch.sh; u=https://releases.herdr.dev/core/${HERDR_CORE_VE
   verify "$(jq -r '.targets."linux-x86_64".sha256 // empty' m.json)" $f; tar -xzf $f herdr-core; \
   install -D -m 0755 herdr-core /out/herdr-core; \
   printf '#!/bin/sh\nexec herdr-core "$@"\n' > /out/hc; chmod 0755 /out/hc
+
+FROM dl AS t3
+# Self-contained T3 Code CLI + server runtime (~470 MiB unpacked). Desktop's SSH
+# launcher reuses /usr/local/bin/t3 when its version matches exactly, and falls
+# back to ~/.t3/runtime (seeded onto the cache volume) otherwise.
+# renovate: datasource=github-releases depName=pingdotgg/t3code
+ARG T3_VERSION=0.1.15
+RUN . /usr/local/lib/fetch.sh; u=https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}; \
+  f=t3-${T3_VERSION}-linux-x64.tar.gz; fetch $u/$f $f; fetch $u/SHA256SUMS sums; \
+  verify "$(sum_of sums $f)" $f; mkdir -p /out; \
+  tar --no-same-owner --no-same-permissions -xzf "$f" -C /out --strip-components=1
 
 FROM dl AS bun
 # renovate: datasource=github-releases depName=oven-sh/bun
@@ -240,7 +251,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     bash-completion bat bats build-essential ca-certificates curl direnv dnsutils \
-    file fzf git gnupg iproute2 iputils-ping jq less libatomic1 locales netcat-openbsd \
+    file fzf git gnupg iproute2 iputils-ping jq less libatomic1 locales lsof netcat-openbsd \
     openssh-client openssh-server procps python3 python3-pip python3-venv \
     ripgrep rsync shellcheck tini tmux unzip vim xz-utils zip zsh \
   && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
@@ -352,6 +363,13 @@ RUN curl -fsSL --proto '=https' -o /tmp/brew-install.sh \
   && HOME=/tmp/brew-home NONINTERACTIVE=1 HOMEBREW_NO_ANALYTICS=1 bash /tmp/brew-install.sh \
   && rm -rf /tmp/brew-home /tmp/brew-install.sh
 USER root
+
+# Placed after Homebrew so frequent T3 Code releases do not invalidate the
+# runtime or Homebrew layers. Exec wrapper (not a symlink) keeps argv[0] under
+# /opt/t3 so sibling native helpers resolve beside the binary.
+COPY --from=t3 /out/ /opt/t3/
+RUN printf '#!/bin/sh\nexec /opt/t3/t3 "$@"\n' > /usr/local/bin/t3 \
+  && chmod 0755 /usr/local/bin/t3
 
 COPY rootfs/ /
 # Sourced at the top: bash.bashrc returns early when non-interactive, and bash

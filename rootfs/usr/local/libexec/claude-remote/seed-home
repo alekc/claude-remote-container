@@ -45,6 +45,17 @@ EOF
   )
 fi
 
+# Keep T3 Code's downloaded fallback runtimes (~470 MiB unpacked each) on the
+# cache volume rather than the home volume; recreate the target on every start
+# in case the cache volume was mounted fresh.
+t3_cache=/var/cache/claude-remote/t3/runtime
+install -d -m 0700 /var/cache/claude-remote/t3 "$t3_cache"
+t3_rt=$HOME/.t3/runtime
+if [ ! -e "$t3_rt" ] && [ ! -L "$t3_rt" ]; then
+  install -d -m 0700 "$HOME/.t3"
+  ln -s "$t3_cache" "$t3_rt"
+fi
+
 cfg=$HOME/.config/ccstatusline/settings.json
 if [ ! -e "$cfg" ] && [ ! -L "$cfg" ]; then
   install -D -m 0644 "$share/ccstatusline-settings.json" "$cfg"

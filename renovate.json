@@ -86,6 +86,12 @@
       "automerge": false
     },
     {
+      "description": "t3code releases frequently; own PR so it does not churn the tooling group, restricted to stable semver tags",
+      "matchPackageNames": ["pingdotgg/t3code"],
+      "groupName": "t3code",
+      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/"
+    },
+    {
       "description": "kubectl tracks the cluster's minor",
       "matchPackageNames": ["kubernetes/kubernetes"],
       "allowedVersions": "/^1\\.36\\./"
