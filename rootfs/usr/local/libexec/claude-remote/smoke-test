@@ -30,6 +30,7 @@ check rclone version
 check uv --version
 check herdr --version
 check hc --version
+check t3 --version
 check opencode --version
 check bun --version
 check gh --version
@@ -54,9 +55,11 @@ check python3 --version
 check tini --version
 check direnv version
 check rg --version
+check lsof -v
 check shellcheck --version
 check bats --version
 check ccstatusline --version
+check sh -c 'f=/opt/t3/node_modules/node-pty/prebuilds/linux-x64/pty.node; test -f "$f" && ! ldd "$f" | grep -q "not found"'
 for p in diff s3 unittest schema; do
   check sh -c "helm plugin list | grep -q '^${p}[[:space:]]'"
 done
@@ -88,6 +91,7 @@ check sh -c "head -n1 /etc/bash.bashrc | grep -qx '. /etc/profile.d/claude-remot
 as_user 'brew --version'
 as_user 'PI_CODING_AGENT_DIR=$(mktemp -d) omp --version'
 as_user 'herdr --version && helm plugin list | grep -q ^diff'
+as_user 'test "$(command -v t3)" = /usr/local/bin/t3 && t3 --version'
 # hc follows a herdr-core that `hc machine update` puts in ~/.local/bin.
 as_user 'o=$HOME/.local/bin/herdr-core; mkdir -p "${o%/*}" && printf "#!/bin/sh\necho own\n" > "$o" && chmod +x "$o" && test "$(hc)" = own; r=$?; rm -f "$o"; exit $r'
 # The user reaches the runtimes through the system shims, at the defaults.
@@ -108,6 +112,23 @@ as_user "jq -e '.statusLine.command == \"ccstatusline\"' ~/.claude/settings.json
 as_user "echo '{\"lines\":[[]]}' > ~/.config/ccstatusline/settings.json && $seed && jq -e '.lines == [[]]' ~/.config/ccstatusline/settings.json"
 as_user "rm ~/.config/ccstatusline/settings.json && $seed && echo '{\"model\":{\"display_name\":\"smoke\"}}' | ccstatusline | grep -q smoke"
 as_user "test -s ~/.zshrc && echo '# keep' > ~/.zshrc && $seed && grep -qx '# keep' ~/.zshrc"
+# T3 Code fallback runtimes live on the cache volume, never over an existing dir.
+as_user 'test "$(readlink ~/.t3/runtime)" = /var/cache/claude-remote/t3/runtime && test -d ~/.t3/runtime'
+as_user "rm ~/.t3/runtime && mkdir -p ~/.t3/runtime/keep && $seed && test -d ~/.t3/runtime/keep && test ! -L ~/.t3/runtime && rm -rf ~/.t3/runtime && $seed && test -L ~/.t3/runtime"
+# Real Linux PTY works as uid 1000 (node-pty uses forkpty on Linux).
+as_user 'python3 -c "import os, pty, subprocess
+m, s = pty.openpty()
+p = subprocess.Popen([\"sh\", \"-c\", \"printf PTY_OK\"], stdin=s, stdout=s, stderr=s, close_fds=True)
+os.close(s)
+out = bytearray()
+while True:
+  try: chunk = os.read(m, 1024)
+  except OSError: break
+  if not chunk: break
+  out += chunk
+os.close(m)
+rc = p.wait()
+assert rc == 0 and b\"PTY_OK\" in out, (rc, bytes(out))"'
 
 # Kubeconfig: only with a mounted service account, and never over an edit.
 as_user 'test ! -e ~/.kube/config'
@@ -126,6 +147,8 @@ check sh -c 'printf "a\tb\n" > /tmp/bat.t && bat --paging=never /tmp/bat.t | cmp
 check sh -c "test \"\$(getent passwd $name | cut -d: -f7)\" = /usr/bin/zsh"
 check su - "$name" -c 'test "$(command -v node)" = /usr/local/share/mise/shims/node'
 check su "$name" -c "env -i HOME=/home/$name PATH=/usr/bin:/bin /usr/bin/zsh -c 'test \"\$(command -v node)\" = /usr/local/share/mise/shims/node'"
+# T3 Desktop's SSH launcher runs `exec "$SHELL" -l -c "exec sh -s"` from sshd's env.
+check su "$name" -c "env -i HOME=/home/$name PATH=/usr/local/bin:/usr/bin:/bin /usr/bin/zsh -l -c 'exec sh -s' <<< 'command -v t3 >/dev/null && command -v node | grep -q /mise/shims/ && case \":\$PATH:\" in *\":\$HOME/.local/bin:\"*) ;; *) exit 1 ;; esac'"
 check su - "$name" -c 'test -z "$(zsh -c true 2>&1)"'
 # Cyrillic is one character per letter whatever locale the client forwards.
 check sh -c 'locale -a | grep -qx en_GB.utf8'

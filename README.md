@@ -1,10 +1,12 @@
 # claude-remote-container
 
 Container image for a long-lived Claude Code agent host, driven over SSH with
-[herdr](https://github.com/herdrdev/herdr) (`herdr --remote <host>`) or the Herdr
-desktop app, whose terminals run in `herdr-core` (`hc machine add <host>` on the
-laptop). The two are separate runtimes and do not share tabs. It is meant to run
-as a single Kubernetes pod with a persistent home volume.
+[herdr](https://github.com/herdrdev/herdr) (`herdr --remote <host>`), the Herdr
+desktop app (`hc machine add <host>` on the laptop, whose terminals run in
+`herdr-core`), or [T3 Code](https://github.com/pingdotgg/t3code)
+(**Settings → Environments → Add environment → SSH**). The runtimes are
+independent and do not share sessions. It is meant to run as a single Kubernetes
+pod with a persistent home volume.
 
 ## What is in it
 
@@ -17,8 +19,11 @@ as a single Kubernetes pod with a persistent home volume.
   `terraform`, `ansible-core`, `ansible-lint`.
 - Language runtimes through [mise](https://mise.jdx.dev): `go`, `node`, `python`.
 - General tooling: `gh`, `glab`, `infisical`, `rclone`, `trivy`, `yq`, `uv`,
-  `pre-commit`, `herdr`, `herdr-core` (`hc`), `aws-sso`
+  `pre-commit`, `lsof`, `herdr`, `herdr-core` (`hc`), `aws-sso`
   ([aws-sso-cli](https://github.com/synfinatic/aws-sso-cli)), Homebrew.
+- [T3 Code](https://github.com/pingdotgg/t3code) (`t3`) unpacked under `/opt/t3`
+  with an exec wrapper at `/usr/local/bin/t3`, so T3 Desktop's SSH launcher
+  reuses it immediately when versions match.
 - [OpenCode](https://opencode.ai) (`opencode`, V2 line) beside Claude Code, with
   its self-update off: the image pins the version.
 - [oh-my-pi](https://github.com/can1357/oh-my-pi) (`omp`) on [Bun](https://bun.sh),
@@ -110,10 +115,20 @@ that must survive a restart belong in this image.
 
 On every start, `seed-home` copies defaults into the home volume where the file
 is missing, and never over an existing one: the ccstatusline layout to
-`~/.config/ccstatusline/settings.json`, and a `statusLine` entry into
-`~/.claude/settings.json` when it has none. It runs as the agent user, and a
-failure is logged without blocking `sshd`. The defaults live in
-`/usr/local/share/claude-remote`.
+`~/.config/ccstatusline/settings.json`, a `statusLine` entry into
+`~/.claude/settings.json` when it has none, and a symlink from `~/.t3/runtime`
+to `/var/cache/claude-remote/t3/runtime` (recreating the cache target on every
+start). It runs as the agent user, and a failure is logged without blocking
+`sshd`. The defaults live in `/usr/local/share/claude-remote`.
+
+`sshd` permits local TCP forwarding to loopback literals only
+(`AllowTcpForwarding local`, `PermitOpen 127.0.0.1:* [::1]:*`,
+`PermitListen none`), which is what T3 Code Desktop uses for its SSH tunnel;
+`-L …:localhost:…`, non-loopback targets, remote forwarding (`-R`), X11, agent,
+Unix-socket and tunnel forwarding are refused. Because an authenticated shell
+user already has `nc` and pod-loopback access, `PermitOpen` guards against
+accidental forwarding rather than serving as an isolation boundary (Kubernetes
+network policies enforce isolation). Keep `t3 serve` bound to `127.0.0.1`.
 
 In Kubernetes, `sshd` starts each login without the pod's environment, so
 kubectl would miss the in-cluster `KUBERNETES_SERVICE_HOST` and `PORT` and fall
@@ -126,8 +141,14 @@ that file beside `in-cluster` rather than replacing it.
 
 Caches are kept off the home volume so they cannot fill it:
 `XDG_CACHE_HOME=/var/cache/claude-remote` covers Go's build cache, uv, pip,
-mise downloads, trivy, helm and Homebrew, and `GOMODCACHE` and npm's cache are
-pointed under it. Without a volume it lives in the container's writable layer,
+mise downloads, trivy, helm, T3 Code's compile cache and Homebrew, and
+`GOMODCACHE` and npm's cache are pointed under it. `seed-home` also points
+`~/.t3/runtime` into `/var/cache/claude-remote/t3/runtime` so fallback T3 Code
+archives (~470 MiB unpacked per version, downloaded automatically whenever
+Desktop's version differs from `/opt/t3`) stay off the home volume. Note that
+T3 Code worktrees default to `~/.t3/worktrees` on the home volume; configure
+`worktreesDirectory` in T3 Code if you want them on a separate volume. Without a
+volume `/var/cache/claude-remote` lives in the container's writable layer,
 which a new container starts without. In Kubernetes mount an `emptyDir` with a
 `sizeLimit` there: it bounds the growth, survives container restarts, and is
 emptied when the Pod is deleted. `go install` and `npm install -g` write to `~/.local/bin`,
@@ -176,7 +197,9 @@ release timestamp to age, so its bumps skip that wait.
 | --- | --- | --- |
 | `tooling` | Every tool and runtime minor or patch bump | Only if every bump in it may: a `gh`, `glab`, `infisical` bump or a go / node / python minor holds it for review |
 | `tooling` (major) | Major bumps, in a separate PR | No |
-| `tofu and terraform` | Both binaries | Never: a binary newer than the workstation's rewrites state irreversibly |
+| `tofu and terraform` | Both binaries | Minors and patches yes, majors no |
+| `omp` | `@oh-my-pi/pi-coding-agent` | No |
+| `t3code` | `pingdotgg/t3code` (stable semver only) | Minors and patches yes, majors no |
 | base image, actions | Separate PRs | Actions yes, base image no |
 
 `kubectl` stays on the cluster's minor (1.36).
@@ -185,7 +208,9 @@ release timestamp to age, so its bumps skip that wait.
 
 - Guard the agent from acting on production by default (preflight checks, managed
   Claude Code settings).
-- A herdr, herdr-core or opencode binary left in `~/.local/bin` on the home
+- A herdr, herdr-core, t3 or opencode binary left in `~/.local/bin` on the home
   volume shadows the image's copy; decide whether the image or the user owns it.
   `hc machine add --install` and `hc machine update` put one there when the
-  image's `hc` is older than the laptop's, so keep the two on one version.
+  image's `hc` is older than the laptop's, so keep the two on one version. For
+  T3 Code, `~/.t3/runtime` is only used as a version-mismatch fallback; only
+  `~/.local/bin/t3` (e.g. from `t3 update`) shadows `/usr/local/bin/t3`.
