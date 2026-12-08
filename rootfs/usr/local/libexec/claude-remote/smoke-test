@@ -147,8 +147,8 @@ check sh -c 'printf "a\tb\n" > /tmp/bat.t && bat --paging=never /tmp/bat.t | cmp
 check sh -c "test \"\$(getent passwd $name | cut -d: -f7)\" = /usr/bin/zsh"
 check su - "$name" -c 'test "$(command -v node)" = /usr/local/share/mise/shims/node'
 check su "$name" -c "env -i HOME=/home/$name PATH=/usr/bin:/bin /usr/bin/zsh -c 'test \"\$(command -v node)\" = /usr/local/share/mise/shims/node'"
-# T3 Desktop's SSH launcher runs `exec "$SHELL" -l -c "exec sh -s"` from a minimal env.
-check su "$name" -c "env -i HOME=/home/$name PATH=/usr/bin:/bin /usr/bin/zsh -l -c 'exec sh -s' <<< 'command -v t3 >/dev/null && command -v node | grep -q /mise/shims/ && case \":\$PATH:\" in *\":\$HOME/.local/bin:\"*) ;; *) exit 1 ;; esac'"
+# T3 Desktop's SSH launcher runs `exec "$SHELL" -l -c "exec sh -s"` from sshd's env.
+check su "$name" -c "env -i HOME=/home/$name PATH=/usr/local/bin:/usr/bin:/bin /usr/bin/zsh -l -c 'exec sh -s' <<< 'command -v t3 >/dev/null && command -v node | grep -q /mise/shims/ && case \":\$PATH:\" in *\":\$HOME/.local/bin:\"*) ;; *) exit 1 ;; esac'"
 check su - "$name" -c 'test -z "$(zsh -c true 2>&1)"'
 # Cyrillic is one character per letter whatever locale the client forwards.
 check sh -c 'locale -a | grep -qx en_GB.utf8'
