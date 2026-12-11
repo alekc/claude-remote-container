@@ -341,7 +341,7 @@ RUN npm install --global --prefix /opt/ccstatusline --cache /tmp/npm-cache \
 # oh-my-pi runs on Bun. A root-owned prefix keeps `omp update` from replacing
 # the pinned version, which ai-worker's guard was tested against.
 # renovate: datasource=npm depName=@oh-my-pi/pi-coding-agent
-ARG OMP_VERSION=19.2.1
+ARG OMP_VERSION=19.4.9
 RUN install -d /opt/omp \
   && printf '%s\n' '{"name": "omp-pin", "private": true}' > /opt/omp/package.json \
   && cd /opt/omp \
