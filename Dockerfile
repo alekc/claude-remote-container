@@ -14,7 +14,7 @@ WORKDIR /w
 
 FROM dl AS helm
 # renovate: datasource=github-releases depName=helm/helm
-ARG HELM_VERSION=4.3.2
+ARG HELM_VERSION=4.3.3
 RUN . /usr/local/lib/fetch.sh; f=helm-v${HELM_VERSION}-linux-amd64.tar.gz; \
   fetch https://get.helm.sh/$f $f; fetch https://get.helm.sh/$f.sha256sum sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 linux-amd64/helm /out/helm
@@ -36,7 +36,7 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/yannh/kubeconform/releases/d
 
 FROM dl AS helm-docs
 # renovate: datasource=github-releases depName=norwoodj/helm-docs
-ARG HELM_DOCS_VERSION=1.14.2
+ARG HELM_DOCS_VERSION=1.15.1
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}; \
   f=helm-docs_${HELM_DOCS_VERSION}_Linux_x86_64.tar.gz; fetch $u/$f $f; fetch $u/checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 helm-docs /out/helm-docs
@@ -50,21 +50,21 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/vmware-tanzu/velero/releases
 
 FROM dl AS vals
 # renovate: datasource=github-releases depName=helmfile/vals
-ARG VALS_VERSION=0.51.1
+ARG VALS_VERSION=0.53.0
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/helmfile/vals/releases/download/v${VALS_VERSION}; \
   f=vals_${VALS_VERSION}_linux_amd64.tar.gz; fetch $u/$f $f; fetch $u/vals_${VALS_VERSION}_checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 vals /out/vals
 
 FROM dl AS helmfile
 # renovate: datasource=github-releases depName=helmfile/helmfile
-ARG HELMFILE_VERSION=1.8.5
+ARG HELMFILE_VERSION=1.8.7
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/helmfile/helmfile/releases/download/v${HELMFILE_VERSION}; \
   f=helmfile_${HELMFILE_VERSION}_linux_amd64.tar.gz; fetch $u/$f $f; fetch $u/helmfile_${HELMFILE_VERSION}_checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 helmfile /out/helmfile
 
 FROM dl AS trivy
 # renovate: datasource=github-releases depName=aquasecurity/trivy
-ARG TRIVY_VERSION=0.76.2
+ARG TRIVY_VERSION=0.77.0
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}; \
   f=trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz; fetch $u/$f $f; fetch $u/trivy_${TRIVY_VERSION}_checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 trivy /out/trivy
@@ -78,7 +78,7 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/rclone/rclone/releases/downl
 
 FROM dl AS uv
 # renovate: datasource=github-releases depName=astral-sh/uv
-ARG UV_VERSION=0.13.10
+ARG UV_VERSION=0.13.13
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/astral-sh/uv/releases/download/${UV_VERSION}; \
   d=uv-x86_64-unknown-linux-gnu; f=$d.tar.gz; fetch $u/$f $f; fetch $u/$f.sha256 sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 -t /out $d/uv $d/uvx
@@ -102,7 +102,7 @@ FROM dl AS herdr-core
 # herdr-core PATH finds, as the laptop's connect does, so a newer copy that
 # `hc machine update` drops in ~/.local/bin cannot split hc from the server.
 # renovate: datasource=github-tags depName=herdrdev/herdr-core
-ARG HERDR_CORE_VERSION=0.1.22
+ARG HERDR_CORE_VERSION=0.1.23
 RUN . /usr/local/lib/fetch.sh; u=https://releases.herdr.dev/core/${HERDR_CORE_VERSION}; \
   f=herdr-core-linux-x86_64.tar.gz; fetch $u/manifest.json m.json; fetch $u/$f $f; \
   verify "$(jq -r '.targets."linux-x86_64".sha256 // empty' m.json)" $f; tar -xzf $f herdr-core; \
@@ -130,28 +130,28 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/oven-sh/bun/releases/downloa
 
 FROM dl AS opencode
 # renovate: datasource=github-releases depName=anomalyco/opencode
-ARG OPENCODE_VERSION=2.4.1
+ARG OPENCODE_VERSION=2.5.0
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}; \
   f=opencode-linux-x64.tar.gz; fetch $u/$f $f; fetch $u/SHA256SUMS sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f opencode; install -D -m 0755 opencode /out/opencode
 
 FROM dl AS gh
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_VERSION=2.105.0
+ARG GH_VERSION=2.106.1
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/cli/cli/releases/download/v${GH_VERSION}; \
   d=gh_${GH_VERSION}_linux_amd64; f=$d.tar.gz; fetch $u/$f $f; fetch $u/gh_${GH_VERSION}_checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 $d/bin/gh /out/gh
 
 FROM dl AS glab
 # renovate: datasource=gitlab-releases depName=gitlab-org/cli
-ARG GLAB_VERSION=1.133.0
+ARG GLAB_VERSION=1.137.0
 RUN . /usr/local/lib/fetch.sh; u=https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads; \
   f=glab_${GLAB_VERSION}_linux_amd64.tar.gz; fetch $u/$f $f; fetch $u/checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 bin/glab /out/glab
 
 FROM dl AS infisical
 # renovate: datasource=github-releases depName=Infisical/cli
-ARG INFISICAL_VERSION=0.45.14
+ARG INFISICAL_VERSION=0.45.19
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/Infisical/cli/releases/download/v${INFISICAL_VERSION}; \
   f=cli_${INFISICAL_VERSION}_linux_amd64.tar.gz; fetch $u/$f $f; fetch $u/checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; tar -xzf $f; install -D -m 0755 infisical /out/infisical
@@ -187,7 +187,7 @@ RUN . /usr/local/lib/fetch.sh; u=https://releases.hashicorp.com/terraform/${TERR
 FROM dl AS kubectl
 # Tracks the cluster's minor; renovate.json holds it there.
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=1.36.6
+ARG KUBECTL_VERSION=1.36.8
 RUN . /usr/local/lib/fetch.sh; u=https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64; \
   fetch $u/kubectl kubectl; fetch $u/kubectl.sha256 sums; \
   verify "$(cat sums)" kubectl; install -D -m 0755 kubectl /out/kubectl
@@ -201,7 +201,7 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/ahmetb/kubectx/releases/down
 
 FROM dl AS starship
 # renovate: datasource=github-releases depName=starship/starship
-ARG STARSHIP_VERSION=1.27.0
+ARG STARSHIP_VERSION=1.28.0
 # The .sha256 file holds the bare hash, no file name.
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/starship/starship/releases/download/v${STARSHIP_VERSION}; \
   f=starship-x86_64-unknown-linux-musl.tar.gz; fetch $u/$f $f; fetch $u/$f.sha256 sums; \
@@ -209,7 +209,7 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/starship/starship/releases/d
 
 FROM dl AS mise
 # renovate: datasource=github-releases depName=jdx/mise
-ARG MISE_VERSION=2026.11.14
+ARG MISE_VERSION=2026.12.6
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/jdx/mise/releases/download/v${MISE_VERSION}; \
   f=mise-v${MISE_VERSION}-linux-x64; fetch $u/$f $f; fetch $u/SHASUMS256.txt sums; \
   verify "$(sum_of sums $f)" $f; install -D -m 0755 $f /out/mise
@@ -218,7 +218,7 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/jdx/mise/releases/download/v
 # runs, so a verified unpack replaces `helm plugin install` and its hooks.
 FROM dl AS helm-diff
 # renovate: datasource=github-releases depName=databus23/helm-diff
-ARG HELM_DIFF_VERSION=3.15.15
+ARG HELM_DIFF_VERSION=3.15.16
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/databus23/helm-diff/releases/download/v${HELM_DIFF_VERSION}; \
   f=helm-diff-linux-amd64.tgz; fetch $u/$f $f; fetch $u/helm-diff_${HELM_DIFF_VERSION}_checksums.txt sums; \
   verify "$(sum_of sums $f)" $f; mkdir -p /out; untar_root $f /out
@@ -232,7 +232,7 @@ RUN . /usr/local/lib/fetch.sh; u=https://github.com/hypnoglow/helm-s3/releases/d
 
 FROM dl AS helm-unittest
 # renovate: datasource=github-releases depName=helm-unittest/helm-unittest
-ARG HELM_UNITTEST_VERSION=1.2.1
+ARG HELM_UNITTEST_VERSION=1.3.0
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/helm-unittest/helm-unittest/releases/download/v${HELM_UNITTEST_VERSION}; \
   f=helm-unittest-linux-amd64-${HELM_UNITTEST_VERSION}.tgz; fetch $u/$f $f; fetch $u/helm-unittest-checksum.sha sums; \
   verify "$(sum_of sums $f)" $f; mkdir -p /out/unittest; untar_root $f /out/unittest
@@ -301,7 +301,7 @@ COPY --from=helm-schema /out/ /opt/helm/plugins/
 
 ENV UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_PREFERENCE=only-system
 # renovate: datasource=pypi depName=ansible-core
-ARG ANSIBLE_CORE_VERSION=2.22.0
+ARG ANSIBLE_CORE_VERSION=2.22.1
 # renovate: datasource=pypi depName=ansible-lint
 ARG ANSIBLE_LINT_VERSION=26.11.1
 # renovate: datasource=pypi depName=pre-commit
@@ -314,11 +314,11 @@ RUN uv tool install --no-cache --python /usr/bin/python3 ansible-core==${ANSIBLE
 # project's .go-version, .nvmrc, .python-version or mise.toml picks another,
 # installed on first use into the home volume. mise verifies each download.
 # renovate: datasource=golang-version depName=go
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 # renovate: datasource=node-version depName=node
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.15.0
 # renovate: datasource=python-version depName=python
-ARG PYTHON_VERSION=3.15.2
+ARG PYTHON_VERSION=3.15.3
 RUN install -d /etc/mise \
   && printf '%s\n' '[tools]' "go = \"${GO_VERSION}\"" "node = \"${NODE_VERSION}\"" \
     "python = \"${PYTHON_VERSION}\"" '[settings]' \
@@ -357,7 +357,7 @@ RUN install -d /opt/omp \
 RUN install -d -o 1000 -g 1000 /home/linuxbrew
 USER 1000:1000
 # renovate: datasource=git-refs depName=https://github.com/Homebrew/install branch=main
-ARG HOMEBREW_INSTALL_REF=e09ddecb4d4f4a3e776c00c62e010276133d1eed
+ARG HOMEBREW_INSTALL_REF=6096e4c85b4908be92dafd6e9a49633622a0003e
 RUN curl -fsSL --proto '=https' -o /tmp/brew-install.sh \
     "https://raw.githubusercontent.com/Homebrew/install/${HOMEBREW_INSTALL_REF}/install.sh" \
   && HOME=/tmp/brew-home NONINTERACTIVE=1 HOMEBREW_NO_ANALYTICS=1 bash /tmp/brew-install.sh \
