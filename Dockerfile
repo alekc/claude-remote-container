@@ -114,7 +114,7 @@ FROM dl AS t3
 # launcher reuses /usr/local/bin/t3 when its version matches exactly, and falls
 # back to ~/.t3/runtime (seeded onto the cache volume) otherwise.
 # renovate: datasource=github-releases depName=pingdotgg/t3code
-ARG T3_VERSION=0.1.16
+ARG T3_VERSION=0.1.17
 RUN . /usr/local/lib/fetch.sh; u=https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}; \
   f=t3-${T3_VERSION}-linux-x64.tar.gz; fetch $u/$f $f; fetch $u/SHA256SUMS sums; \
   verify "$(sum_of sums $f)" $f; mkdir -p /out; \
