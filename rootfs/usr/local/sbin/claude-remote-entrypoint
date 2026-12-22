@@ -40,5 +40,31 @@ env -i HOME="/home/$USER" PATH=/usr/local/bin:/usr/bin:/bin \
   setpriv --reuid=1000 --regid=1000 --init-groups /usr/local/libexec/claude-remote/seed-home \
   || echo "claude-remote: seeding home defaults failed, continuing" >&2
 
+# Opt-in always-on T3 Code server for direct clients (phone, peer links). A
+# 0.0.0.0 bind records a loopback origin, which Desktop's SSH launcher adopts.
+port=${CLAUDE_REMOTE_T3_PORT:-}
+if [ -n "$port" ]; then
+  case $port in
+    *[!0-9]* | 0*) echo "claude-remote: CLAUDE_REMOTE_T3_PORT=$port is not a port" >&2; exit 1 ;;
+  esac
+  [ "$port" -le 65535 ] || { echo "claude-remote: CLAUDE_REMOTE_T3_PORT=$port is not a port" >&2; exit 1; }
+  # Same env as an SSH login. Output goes to a 0600 file, as the SSH launcher's
+  # does: serve prints a one-time admin pairing token that must not reach logs.
+  log="/home/$USER/.t3/always-on/server.log"
+  while :; do
+    rc=0
+    env -i HOME="/home/$USER" USER="$USER" LOGNAME="$USER" SHELL=/usr/bin/zsh \
+      PATH=/usr/local/bin:/usr/bin:/bin T3CODE_NO_BROWSER=1 \
+      ${KUBERNETES_SERVICE_HOST:+"KUBERNETES_SERVICE_HOST=$KUBERNETES_SERVICE_HOST"} \
+      ${KUBERNETES_SERVICE_PORT:+"KUBERNETES_SERVICE_PORT=$KUBERNETES_SERVICE_PORT"} \
+      setpriv --reuid=1000 --regid=1000 --init-groups /usr/bin/zsh -l -c \
+      'umask 077 && mkdir -p "${2:h}" &&
+        exec t3 serve --host 0.0.0.0 --port "$1" --base-dir "$HOME/.t3" --no-browser >"$2" 2>&1' \
+      t3-serve "$port" "$log" || rc=$?
+    echo "claude-remote: t3 serve exited ($rc, see $log), restarting in 15s" >&2
+    sleep 15
+  done &
+fi
+
 install -d -m 0755 /run/sshd
 exec /usr/sbin/sshd -D -e

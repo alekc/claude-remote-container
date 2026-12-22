@@ -170,6 +170,50 @@ jobs:
           test "$ready" = 1 || { echo "::error::t3 serve did not answer HTTP 200 through SSH tunnel"; exit 1; }
           ssh "${ssh_opts[@]}" ci@127.0.0.1 'T3CODE_TELEMETRY_ENABLED=false t3 auth session issue --token-only >/dev/null'
 
+      # CLAUDE_REMOTE_T3_PORT: the entrypoint keeps t3 serve on 0.0.0.0 as the
+      # agent user, recording a loopback origin the SSH launcher can adopt.
+      - name: Always-on T3 server
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          install -d "$d/hk" "$d/ak"
+          ssh-keygen -q -t ed25519 -N '' -f "$d/hk/ssh_host_ed25519_key"
+          sudo chown 0:0 "$d/hk/ssh_host_ed25519_key"
+          sudo chmod 0400 "$d/hk/ssh_host_ed25519_key"
+          ssh-keygen -q -t ed25519 -N '' -f "$d/client"
+          cp "$d/client.pub" "$d/ak/authorized_keys"
+          mounts=(-v "$d/hk:/mnt/claude-remote/hostkey:ro"
+            -v "$d/ak:/mnt/claude-remote/authorized-keys:ro")
+
+          if docker run --rm -e USER=ci -e CLAUDE_REMOTE_T3_PORT=x "${mounts[@]}" claude-remote:ci >/dev/null 2>&1; then
+            echo "::error::started with CLAUDE_REMOTE_T3_PORT=x"; exit 1
+          fi
+
+          docker run -d --name t3on -p 23773:3773 -e USER=ci -e CLAUDE_REMOTE_T3_PORT=3773 \
+            -e T3CODE_TELEMETRY_ENABLED=false "${mounts[@]}" \
+            --cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_OVERRIDE \
+            --cap-add=FOWNER --cap-add=SETUID --cap-add=SETGID \
+            --cap-add=SYS_CHROOT --cap-add=AUDIT_WRITE \
+            --security-opt=no-new-privileges claude-remote:ci
+          trap 'docker logs t3on; docker rm -f t3on >/dev/null' EXIT
+          ready=0
+          for _ in $(seq 60); do
+            if [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:23773/ || true)" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1 || { echo "::error::always-on t3 serve did not answer HTTP 200"; exit 1; }
+          docker exec t3on sh -c 'grep -q "\"origin\": *\"http://127.0.0.1:3773" /home/ci/.t3/userdata/server-runtime.json'
+          owners=$(docker exec t3on ps -eo user=,args= | awk '/serve --host 0\.0\.0\.0/ {print $1}' | sort -u)
+          test "$owners" = ci || { echo "::error::t3 serve runs as '$owners'"; exit 1; }
+          # The startup pairing token stays in the 0600 file, not docker logs.
+          docker exec t3on sh -c 'f=/home/ci/.t3/always-on/server.log; test "$(stat -c %U:%a "$f")" = ci:600 && grep -q "^Token: " "$f"'
+          if docker logs t3on 2>&1 | grep -q '^Token: '; then
+            echo "::error::pairing token in the container log"; exit 1
+          fi
+
       # Fork PRs get a read-only token, so only same-repo refs publish, and a
       # manual run on a branch has no tag to push.
       - if: >-

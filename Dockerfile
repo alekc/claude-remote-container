@@ -383,4 +383,6 @@ RUN chmod 0755 /usr/local/sbin/claude-remote-entrypoint /usr/local/libexec/claud
   && echo '. /usr/local/share/claude-remote/zshrc' >> /etc/zsh/zshrc
 
 EXPOSE 2222
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/claude-remote-entrypoint"]
+# -g: SIGTERM reaches the entrypoint's whole group, so an always-on t3 serve
+# gets it too. sshd's sessions run setsid and are not in that group.
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/sbin/claude-remote-entrypoint"]

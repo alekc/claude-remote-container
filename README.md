@@ -87,6 +87,10 @@ The entrypoint refuses to start unless all of these are set:
 | `/mnt/claude-remote/hostkey/ssh_host_ed25519_key` | The SSH host key, unreadable by uid 1000. The image ships none. |
 | `/mnt/claude-remote/authorized-keys/authorized_keys` | Keys allowed to log in as `$USER`. |
 
+Optional: `CLAUDE_REMOTE_T3_PORT` starts an always-on T3 Code server on that
+port (see [Always-on T3 Code server](#always-on-t3-code-server-optional)); a
+value that is not a port number stops the entrypoint.
+
 The keys are copied to root-owned paths before `sshd` starts, so the agent user
 cannot change who may log in. The host key must not be readable by uid 1000, or
 the entrypoint refuses to start: in Kubernetes mount its Secret with
@@ -128,7 +132,31 @@ start). It runs as the agent user, and a failure is logged without blocking
 Unix-socket and tunnel forwarding are refused. Because an authenticated shell
 user already has `nc` and pod-loopback access, `PermitOpen` guards against
 accidental forwarding rather than serving as an isolation boundary (Kubernetes
-network policies enforce isolation). Keep `t3 serve` bound to `127.0.0.1`.
+network policies enforce isolation). An SSH-launched `t3 serve` stays bound to
+`127.0.0.1`.
+
+### Always-on T3 Code server (optional)
+
+Set `CLAUDE_REMOTE_T3_PORT` (for example `3773`) and the entrypoint keeps
+`t3 serve --host 0.0.0.0 --port $CLAUDE_REMOTE_T3_PORT --base-dir ~/.t3`
+running as the agent user, restarting it 15 seconds after it exits, with the
+same login-shell environment as an SSH session. Its output goes to
+`~/.t3/always-on/server.log` (mode 0600, replaced on each start), not the
+container log, because `t3 serve` prints a one-time administrative pairing
+token at startup; the container log only records restarts. Clients that cannot use SSH (the T3 Code mobile app, a linked
+environment on another machine) then pair with it directly over the network.
+Unset, nothing listens beyond `sshd`.
+
+- A wildcard bind records a loopback origin in `~/.t3/userdata/server-runtime.json`,
+  so T3 Code Desktop's SSH launcher adopts this server rather than starting its
+  own. Only one server can own `~/.t3`: if the launcher's own server is already
+  running, this one retries until it exits.
+- Off loopback, an unpaired caller can only read the environment descriptor,
+  pair with a one-time credential or run OAuth flows. The port is still meant
+  for a private network: expose it only through a network policy and a VPN or
+  tailnet ACL, never publicly. Plain HTTP is only as private as that path.
+- Mint a pairing code inside the container with
+  `t3 auth pairing create --ttl 10m`.
 
 In Kubernetes, `sshd` starts each login without the pod's environment, so
 kubectl would miss the in-cluster `KUBERNETES_SERVICE_HOST` and `PORT` and fall
